@@ -1,0 +1,31 @@
+{
+  "name": "exchangerate-skills",
+  "owner": {
+    "name": "exchangerate.dev",
+    "url": "https://exchangerate.dev"
+  },
+  "plugins": [
+    {
+      "name": "exchangerate-skills",
+      "source": "./",
+      "description": "FX-rate skills for exchangerate.dev — API usage, FX correctness pitfalls, portfolio currency translation, multi-currency pricing, accounting rates, and dashboard widgets. Works keyless; free tier needs no card.",
+      "version": "1.0.0",
+      "author": {
+        "name": "exchangerate.dev",
+        "url": "https://exchangerate.dev"
+      },
+      "homepage": "https://exchangerate.dev",
+      "repository": "https://github.com/nusantara-ventures/exchangerate-skills",
+      "license": "MIT",
+      "keywords": [
+        "exchange-rate",
+        "currency",
+        "forex",
+        "fx",
+        "currency-conversion",
+        "finance",
+        "api"
+      ]
+    }
+  ]
+}
