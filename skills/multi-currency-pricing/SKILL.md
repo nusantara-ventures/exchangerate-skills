@@ -29,7 +29,7 @@ Body shape is `{"from": string, "pairs": [[symbol, amount], ...]}` — tuples, n
 
 **TTL — key it off `source`, not a flat number:**
 
-- `source: live` (the 27 actively-traded currencies) — minutes to hours is fine for display; these move fast but display doesn't need tick-level freshness.
+- `source: live` (actively-traded currencies — check the per-currency `sources` map, don't hardcode the set) — minutes to hours is fine for display; these move fast but display doesn't need tick-level freshness.
 - `source: ecb_daily` — refresh once, after the ~16:00 CET publish; refetching before that just returns yesterday's fix.
 - `market_session: weekend` — nothing changes until Sydney open Monday morning local time; stop polling over the weekend, don't burn calls re-fetching an unchanged consensus.
 

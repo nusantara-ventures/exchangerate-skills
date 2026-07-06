@@ -1,6 +1,6 @@
 # exchangerate.dev Agent Skills
 
-Official [Agent Skills](https://claude.com/blog/skills) for [exchangerate.dev](https://exchangerate.dev) — a foreign-exchange rates API for developers. 168 currency pairs, 27 currencies repricing live (~60 s) on trading days, honest freshness metadata (`source`, `market_session`) on every response, historical series back to 1999.
+Official [Agent Skills](https://claude.com/blog/skills) for [exchangerate.dev](https://exchangerate.dev) — a foreign-exchange rates API for developers. 465 currency pairs across 31 currencies, live intraday repricing (~60 s) on trading days, honest freshness metadata (`source`, `market_session`) on every response, historical series back to 1999.
 
 **No API key needed to start** — the API answers anonymous calls at the free tier's rate limit, and the free tier (10,000 calls/month) needs no credit card.
 

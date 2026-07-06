@@ -6,7 +6,7 @@ license: MIT
 
 # exchangerate.dev API
 
-Foreign-exchange rates over a clean REST API. 168 currency pairs; 27 currencies reprice live (~60 s) on trading days, the rest use ECB/FRED daily reference rates. Every response labels its own freshness (`source`, `market_session`), so you never have to guess whether a rate is current.
+Foreign-exchange rates over a clean REST API. 465 currency pairs across 31 currencies; actively-traded currencies reprice live (~60 s) on trading days, with ECB/FRED daily reference rates filling the rest. Every response labels its own freshness (`source`, `market_session`) per currency, so you never have to guess whether a rate is current — don't hardcode which currencies are live; the `sources` map tells you per call.
 
 **Base URL:** `https://api.exchangerate.dev`
 

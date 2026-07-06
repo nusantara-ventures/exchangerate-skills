@@ -18,7 +18,7 @@ A dashboard with 50 open tabs must not make 50 API calls. Poll once, server-side
 
 Why this matters beyond politeness: keyless calls are **12 req/min per IP**. One poller comfortably fits inside that; N independent browser tabs polling directly will collide on the same IP bucket and start 429ing each other in production.
 
-Live currencies (27 of them) reprice roughly every **60 seconds** on trading days — polling faster than 60s buys you nothing, you're just re-fetching the same `data_updated_at`. A sane poll interval is 30-60s during `market_session: open`, checked against the rate-limit headers on every response:
+Live currencies reprice roughly every **60 seconds** on trading days (which currencies are live can change — read the per-currency `sources` map rather than assuming) — polling faster than 60s buys you nothing, you're just re-fetching the same `data_updated_at`. A sane poll interval is 30-60s during `market_session: open`, checked against the rate-limit headers on every response:
 
 ```
 x-ratelimit-limit, x-ratelimit-remaining, x-ratelimit-reset
