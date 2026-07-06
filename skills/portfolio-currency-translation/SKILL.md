@@ -10,19 +10,11 @@ A portfolio holding NYSE, LSE, and TSE positions needs one number: total value i
 
 ## 1. Why naive conversion is wrong
 
-```python
-# WRONG: three markets, three closes, one "today" rate applied to all
-total_usd = 0
-for lot in portfolio:
-    rate = get_latest_rate(base=lot.currency, symbols=["USD"])["rates"]["USD"]
-    total_usd += lot.shares * lot.local_price * rate  # rounds per-lot too
-```
+The naive loop — for each lot, `shares × local_price × today's_fx_rate`, summed — stacks three separate bugs:
 
-Three separate bugs are stacked here:
-
-- **Timestamp mismatch.** `lot.local_price` for a TSE stock is a close from ~08:00 UTC. `lot.local_price` for an LSE stock is a close from ~16:30 UTC. Fetching "today's" FX rate at request time (say, 14:00 UTC) applies a single snapshot to prices that were fixed 6+ hours apart — the JPY leg is being converted at a rate from *after* the Tokyo market closed, the GBP leg at a rate from *before* London closed.
-- **Per-lot rounding.** Converting and rounding each lot to home-currency minor units before summing compounds rounding error across dozens of positions — see §7.
-- **No return decomposition.** A JPY stock up 2% with JPY down 1% against USD nets to roughly +1% in USD terms, but "the portfolio is up 1%" hides that the position itself outperformed while the currency dragged — see §4.
+- **Timestamp mismatch.** A TSE stock's close is from ~08:00 UTC, an LSE stock's from ~16:30 UTC. Fetching one "today's" FX rate at request time (say 14:00 UTC) applies a single snapshot to prices fixed 6+ hours apart — the JPY leg converted at a rate from *after* Tokyo closed, the GBP leg from *before* London closed. See §2.
+- **Per-lot rounding.** Rounding each lot to home-currency minor units before summing compounds rounding error across dozens of positions — see §7.
+- **No return decomposition.** A JPY stock up 2% with JPY down 1% against USD nets to ~+1% in USD, but "the portfolio is up 1%" hides that the position outperformed while the currency dragged — see §4.
 
 ## 2. Pick ONE valuation convention and document it
 
@@ -86,15 +78,7 @@ A position's total return in home currency splits into two independent component
 total_return ≈ (1 + local_return) × (1 + fx_return) − 1
 ```
 
-where `local_return` is the position's return in its own trading currency, and `fx_return` is the change in the FX rate over the same period. Report both, not just the blended total:
-
-```python
-local_return = (price_end / price_start) - 1
-fx_return = (fx_rate_end / fx_rate_start) - 1
-total_return = (1 + local_return) * (1 + fx_return) - 1
-```
-
-Why it matters: a US investor holding a TSE stock that gained 8% local but where JPY weakened 6% against USD sees a blended return near +1.5% — reported alone, that number reads as "the stock barely moved," when in fact the stock materially outperformed and the currency erased most of it. Surfacing the split lets a user tell "bad stock" from "bad currency exposure" apart, which is the difference between selling the position and hedging the currency.
+where `local_return` is the position's return in its own trading currency and `fx_return` is the change in the FX rate over the same period (note they *multiply*, not add). Report both, not just the blended total: a TSE stock up 8% local while JPY weakened 6% nets to ~+1.5% in USD, which alone reads as "barely moved" — the split is what lets a user tell a bad stock from bad currency exposure, i.e. sell-the-position from hedge-the-currency.
 
 ## 5. Dividends and cash flows: convert at pay-date rate
 
@@ -148,17 +132,7 @@ converted = get_convert("GBP", "USD", subtotal_gbp)
 total_usd = converted["converted"]  # already rounded to USD minor units
 ```
 
-For a portfolio spanning several currencies, do this per-currency subtotal, then sum the (already-converted) subtotals in the home currency and round once at the very end. Get minor-unit precision from `/v1/currencies` rather than hard-coding 2 decimal places — it's 0 for JPY, 3 for KWD/BHD, 2 for most others:
-
-```bash
-curl "https://api.exchangerate.dev/v1/currencies"
-```
-
-```json
-{ "code": "JPY", "name": "Japanese Yen", "type": "fiat", "decimals": 3, "minor_units": 0, "is_derived": false }
-```
-
-Rounding a JPY subtotal to 2 decimal places invents fractional yen that don't exist and will not reconcile against any broker statement.
+For a portfolio spanning several currencies, do this per-currency subtotal, then sum the (already-converted) subtotals in the home currency and round once at the very end. Pull minor-unit precision from `GET /v1/currencies` (`minor_units` is 0 for JPY, 3 for KWD/BHD, 2 for most) rather than hard-coding 2 dp — rounding a JPY subtotal to 2 decimals invents fractional yen that don't exist and won't reconcile against any broker statement.
 
 ## 8. Broker-statement mismatch: debugging checklist
 

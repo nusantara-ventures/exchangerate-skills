@@ -71,24 +71,9 @@ Either way, label the number as an estimate, not a fixed price:
 
 > Estimated at **≈ €27**, billed in USD — final amount may vary slightly at checkout.
 
-## 4. Formatting — use the platform's locale formatter, never hand-concatenate
+## 4. Formatting
 
-Symbol position, grouping separators, and decimal count differ per locale (`$29.00` vs `29,00 €` vs `¥2,900`, no decimals). Don't build strings by hand:
-
-```ts
-new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(26.99);
-// "26,99 €"
-new Intl.NumberFormat("ja-JP", { style: "currency", currency: "JPY" }).format(2900);
-// "¥2,900"
-```
-
-```python
-from babel.numbers import format_currency
-format_currency(26.99, "EUR", locale="de_DE")  # '26,99\xa0€'
-format_currency(2900, "JPY", locale="ja_JP")   # '¥2,900'
-```
-
-The formatter also handles minor-unit display correctly (JPY renders with 0 decimals automatically) — one less place to hard-code `minor_units` yourself.
+Format with the platform's locale formatter (`Intl.NumberFormat` in JS, `babel.numbers.format_currency` in Python) rather than hand-concatenating a symbol — symbol position, grouping, and decimal count vary per locale (`29,00 €` vs `¥2,900`). A bonus worth knowing: passing the currency code makes the formatter render the right number of decimals on its own (JPY with 0), so you don't hard-code `minor_units` a second time in the display layer.
 
 ## 5. Compliance and honesty
 
@@ -96,52 +81,9 @@ The formatter also handles minor-unit display correctly (JPY renders with 0 deci
 - Show the conversion basis somewhere near the price: a timestamp ("rates as of Jul 6") or static copy ("prices updated daily; you'll be billed in USD"). Don't imply the localized number is live-ticking if it's a cached daily snapshot.
 - Checkout must restate the charge currency explicitly before payment — "You'll be charged $29.00 USD" — even though the page led with a EUR estimate. Never let the last currency a user saw be silently different from the currency they're charged in.
 
-## 6. End-to-end example (TypeScript)
+## 6. The pipeline in one line
 
-```ts
-// pricing-service.ts
-type Rates = Record<string, number>;
-let cache: { rates: Rates; fetchedAt: number; source: string } | null = null;
-
-async function getRates(base = "USD", symbols: string[]): Promise<Rates> {
-  const ttlMs = cache?.source === "ecb_daily" ? 12 * 60 * 60_000 : 60 * 60_000;
-  if (cache && Date.now() - cache.fetchedAt < ttlMs) return cache.rates;
-
-  const res = await fetch(
-    `https://api.exchangerate.dev/v1/latest?base=${base}&symbols=${symbols.join(",")}`,
-    { headers: { Authorization: `Bearer ${process.env.EXCHANGERATE_API_KEY}` } }
-  );
-  const data = await res.json();
-  cache = { rates: data.rates, fetchedAt: Date.now(), source: data.source };
-  return data.rates;
-}
-
-// Business-rule charm-pricing table, applied after conversion — not derived from the rate.
-const charmPrice: Record<string, (raw: number) => number> = {
-  EUR: (raw) => Math.floor(raw) + 0.99,
-  JPY: (raw) => Math.round(raw / 100) * 100 - 100, // e.g. 4527 -> 4400... tune per market
-};
-
-export async function localizedPrice(baseAmountUSD: number, currency: string) {
-  if (currency === "USD") return { amount: baseAmountUSD, currency, estimate: false };
-
-  const rates = await getRates("USD", [currency]);
-  const raw = baseAmountUSD * rates[currency];
-  const charm = charmPrice[currency];
-  const priced = charm ? charm(raw) : raw;
-
-  // Round to the target currency's minor units — fetch/cache /v1/currencies the same way as rates.
-  const minorUnits = currency === "JPY" ? 0 : 2;
-  const rounded = Number(priced.toFixed(minorUnits));
-
-  return { amount: rounded, currency, estimate: true }; // always billed in USD
-}
-
-// page render:
-// const { amount, currency, estimate } = await localizedPrice(29, "EUR");
-// new Intl.NumberFormat(locale, { style: "currency", currency }).format(amount)
-// → "≈ €27 — billed in USD" when estimate is true
-```
+Putting §1-4 together, a localized price is: **cached base→local rate → charm-price as a business rule → format with the locale formatter → label as an estimate.** The one ordering that matters and is easy to get wrong: charm-pricing happens *after* the currency-correct conversion (§2 Step B after Step A), never folded into it — and the canonical price stays in base currency, every localized figure recomputed from it on each repricing pass.
 
 ## Related skills in this repo
 

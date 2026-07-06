@@ -12,14 +12,14 @@ Converting a number is the easy part. The question that actually matters — **w
 
 ## 1. Every FX transaction needs a rate-of-record AND a date convention
 
-A foreign-currency transaction touches the books at least twice: once when it's recognized, once when cash actually moves. Common conventions (examples, confirm with your accountant):
+A foreign-currency transaction touches the books at least twice — recognition and settlement — and each convention names a different rate date (examples, confirm with your accountant):
 
-- **Transaction/invoice-date rate** — record the invoice at the FX rate on its issue date. Most common for revenue recognition (the sale happened on that date, at that day's economic value).
-- **Payment-date rate** — record the cash receipt/disbursement at the rate on the day money actually moved.
-- **The difference between the two rates books as realized FX gain/loss** — once cash settles, you know exactly what you gained or lost to FX movement between invoice and payment.
-- **Month-end closing rate** — for balances still open at period end (unsettled AR/AP), revalue them at the closing rate; the delta from their booked rate is **unrealized** FX gain/loss (reverses next period when it settles or gets revalued again).
+- **Transaction/invoice-date rate** — the rate on the issue date; most common for revenue recognition.
+- **Payment-date rate** — the rate on the day cash actually moved.
+- **Realized FX gain/loss** — the difference between those two rates on the same amount, booked when cash settles.
+- **Month-end closing rate** — for balances still open at period end, revalue at the closing rate; the delta from the booked rate is **unrealized** gain/loss, reversed next period.
 
-Pick one convention per transaction type and apply it consistently — mixing conventions mid-ledger is how reconciliations stop tying out.
+The load-bearing rule isn't the definitions above (your accountant owns those) — it's that each convention pins a specific **date**, so the whole skill is really about fetching the rate for the right date from the right `source`. Pick one convention per transaction type and don't mix mid-ledger, or reconciliations stop tying out.
 
 ## 2. Fetching the rate for a specific date
 
@@ -79,27 +79,14 @@ curl "https://api.exchangerate.dev/v1/2024-02-20?base=EUR&symbols=USD"
 # → rates.USD = 1.0802
 ```
 
-Cash received: €1,000 × 1.0802 = **$1,080.20**.
-
-Realized FX loss = $1,094.50 − $1,080.20 = **$14.30 loss** (the euro weakened against the dollar between invoice and payment).
-
-Double-entry shape (simplified, home currency USD):
-
-```
-2024-01-15  Dr  Accounts Receivable (EUR)     1,094.50
-            Cr  Revenue                       1,094.50
-
-2024-02-20  Dr  Cash                          1,080.20
-            Dr  Realized FX Loss                 14.30
-            Cr  Accounts Receivable (EUR)     1,094.50
-```
+Cash received: €1,000 × 1.0802 = **$1,080.20**. The realized FX loss is just the difference the two rates produce on the same foreign amount — $1,094.50 − $1,080.20 = **$14.30** — booked when cash settles (the euro weakened against the dollar between invoice and payment). The API's only job here is giving you the *right two rates* — invoice-date and payment-date, each `ecb_daily`, each requested EUR-base; the debit/credit shape is your accounting system's, not the FX layer's.
 
 ## 4. Inversion and precision rules
 
 - **Request the rate in the direction you need.** `base=EUR&symbols=USD` gives you EUR→USD directly. Don't fetch `base=USD&symbols=EUR` and divide `1/rate` — inverting client-side and re-rounding introduces a second rounding step that a reviewer can't reproduce from the stored number alone.
 - **Round once, at the end**, to the home currency's `minor_units` — pull this from `GET /v1/currencies` rather than hard-coding (USD/EUR = 2, JPY = 0, KWD/BHD = 3).
 - **Store the rate at full precision** (4–5 dp for most pairs, 2–3 dp for JPY pairs) even though the resulting amount is rounded — you need full precision to reproduce the calculation later.
-- **Amounts: integer minor units or fixed-point decimals, never binary floats.** `0.1 + 0.2 != 0.3` is a real-money bug in a ledger.
+- **Amounts: integer minor units or fixed-point decimals, never binary floats** — float drift is a real-money bug in a ledger.
 
 ## 5. Month-end revaluation pattern
 

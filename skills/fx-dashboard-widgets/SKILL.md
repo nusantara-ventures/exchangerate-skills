@@ -36,13 +36,7 @@ Every `/v1/latest` response carries `market_session`. Use it to drive the poll c
 | `weekend` | Markets closed Sat/Sun | Drop to hourly, or stop — show "market closed" state |
 | `interbank_closed` | Post-NY-close / pre-Sydney-open gap | Drop to hourly, or stop |
 
-Rates genuinely do not change outside `open` — polling every 30s through a weekend is pure quota burn for a number that cannot move. Resume normal cadence the moment `market_session` flips back to `open`.
-
-```typescript
-function nextPollDelayMs(session: string): number {
-  return session === "open" ? 45_000 : 60 * 60_000; // 45s live, hourly otherwise
-}
-```
+Rates genuinely do not change outside `open` — polling every 30s through a weekend is pure quota burn for a number that cannot move. Drive the next poll delay off the session (`open` → ~45s, anything else → hourly), and resume normal cadence the moment `market_session` flips back to `open`.
 
 ## 3. UI truthfulness — say what you know, not what looks good
 
@@ -83,56 +77,9 @@ Row shape (business days only — weekends are absent rows, not nulls):
 - **Plot on a time axis, not an index axis.** If you plot by array index, weekend gaps silently compress out and every week looks the same length. A time (date) x-axis renders the gaps correctly — a 3-day gap over a weekend looks like 3 days, not 1.
 - **Paginate beyond 366 rows.** One page maxes at 366 rows; check `has_more` and follow `next_cursor` for longer ranges — don't assume a year of daily data fits in one call.
 
-## 6. End-to-end example: poller + cache + endpoint
+## 6. Wiring it together
 
-A minimal session-aware poller feeding a `/rates` JSON route (TypeScript):
-
-```typescript
-type RatesCache = {
-  base: string;
-  rates: Record<string, number>;
-  sources: Record<string, string>;
-  marketSession: string;
-  dataUpdatedAt: string;
-};
-
-let cache: RatesCache | null = null;
-let timer: ReturnType<typeof setTimeout> | null = null;
-
-async function pollOnce() {
-  const res = await fetch(
-    "https://api.exchangerate.dev/v1/latest?base=USD&symbols=EUR,GBP,JPY,IDR"
-  );
-  const remaining = Number(res.headers.get("x-ratelimit-remaining") ?? "1");
-  if (res.status === 429 || remaining === 0) {
-    const reset = Number(res.headers.get("x-ratelimit-reset") ?? "60");
-    return schedule(Math.max(reset * 1000, 60_000));
-  }
-  const body = await res.json();
-  cache = {
-    base: body.base,
-    rates: body.rates,
-    sources: body.sources,
-    marketSession: body.market_session,
-    dataUpdatedAt: body.data_updated_at,
-  };
-  schedule(body.market_session === "open" ? 45_000 : 60 * 60_000);
-}
-
-function schedule(delayMs: number) {
-  if (timer) clearTimeout(timer);
-  timer = setTimeout(pollOnce, delayMs);
-}
-
-pollOnce(); // start the single server-side poller
-
-// Express-style handler — every client reads the cache, nobody calls the API directly
-export function ratesEndpoint(_req: unknown, res: { json: (b: unknown) => void }) {
-  res.json(cache ?? { error: "warming up" });
-}
-```
-
-The frontend widget just polls `/rates` on your own server (cheap, no external rate limit) and renders `dataUpdatedAt` + `marketSession` alongside the numbers.
+The server-side loop is: fetch `/v1/latest` → if 429 or `x-ratelimit-remaining` is 0, reschedule for `x-ratelimit-reset` → else cache `rates`, `sources`, `market_session`, `data_updated_at` and reschedule off the session (§2: ~45s when `open`, hourly otherwise). Expose the cache on your own `/rates` route; the frontend polls *that* (cheap, no external rate limit) and renders `data_updated_at` + `market_session` next to the numbers. Nothing in that loop is exotic — the load-bearing parts are the reset-aware backoff (§1) and the session-driven cadence (§2), already specified above; keep them wired together and the rest is a plain `setTimeout` + in-memory object.
 
 One-liner CLI ticker, for a terminal dashboard or cron-driven Slack post:
 
